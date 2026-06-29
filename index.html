@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FlyGO! — フライトシミュレーター</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Noto+Sans+JP:wght@300;400;700&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --amber: #ffb300; --amber-dim: #7a5500;
+    --green: #00ff88; --green-dim: #004422;
+    --red: #ff3344; --blue: #00aaff; --panel: #0a0c0f;
+    --border: #2a3040;
+    --glow-amber: 0 0 8px #ffb30088, 0 0 20px #ffb30044;
+    --glow-green: 0 0 8px #00ff8888, 0 0 20px #00ff8844;
+    --glow-red: 0 0 8px #ff334488, 0 0 20px #ff334444;
+    --glow-blue: 0 0 8px #00aaff88, 0 0 20px #00aaff44;
+  }
+  body {
+    background: #050608; color: var(--amber);
+    font-family: 'Share Tech Mono', monospace;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; overflow: hidden; user-select: none;
+  }
+  #header {
+    width: 860px; display: flex; align-items: center;
+    justify-content: space-between; padding: 6px 12px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  #logo { font-family: 'Orbitron',sans-serif; font-size: 22px; font-weight: 900;
+    letter-spacing: 4px; color: var(--amber); text-shadow: var(--glow-amber); }
+  #logo span { color: var(--green); text-shadow: var(--glow-green); }
+  #phase-badge { font-family: 'Orbitron',sans-serif; font-size: 11px; letter-spacing: 2px;
+    color: var(--green); background: var(--green-dim); border: 1px solid var(--green);
+    border-radius: 3px; padding: 3px 10px; text-shadow: var(--glow-green); }
+  #score-display { font-size: 12px; color: var(--amber-dim); }
+  #score-display span { color: var(--amber); font-size: 16px; }
+  #canvas-wrap { position: relative; width: 860px; border: 1px solid var(--border); border-top: none; }
+  #gameCanvas { display: block; width: 860px; height: 430px; }
+  #popup {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    background: rgba(5,6,8,0.93); border: 1px solid var(--amber);
+    border-radius: 6px; padding: 18px 28px; text-align: center;
+    max-width: 500px; pointer-events: none; transition: opacity 0.5s; z-index: 10;
+  }
+  #popup.hidden { opacity: 0; }
+  #popup-title { font-family: 'Orbitron',sans-serif; font-size: 13px; color: var(--amber);
+    letter-spacing: 2px; margin-bottom: 8px; text-shadow: var(--glow-amber); }
+  #popup-body { font-family: 'Noto Sans JP',sans-serif; font-size: 13px; color: #ccc; line-height: 1.7; }
+  #popup-sub { font-size: 11px; color: var(--green); margin-top: 8px;
+    font-family: 'Share Tech Mono',monospace; text-shadow: var(--glow-green); }
+  #instruction {
+    width: 860px; background: #060810; border: 1px solid var(--border); border-top: none;
+    padding: 5px 16px; font-size: 12px; color: var(--green); text-shadow: var(--glow-green);
+    min-height: 26px; display: flex; align-items: center; gap: 20px;
+  }
+  #instruction .label { color: var(--amber-dim); margin-right: 4px; }
+  #target-info { color: var(--amber); font-size: 11px; }
+  #instruments {
+    width: 860px; background: var(--panel); border: 1px solid var(--border);
+    border-top: 2px solid #1a2030; display: flex; align-items: center; padding: 10px 8px;
+  }
+  .gauge-wrap { display: flex; flex-direction: column; align-items: center;
+    padding: 0 8px; border-right: 1px solid var(--border); }
+  .gauge-wrap:last-child { border-right: none; }
+  .gauge-label { font-size: 9px; letter-spacing: 1.5px; color: var(--amber-dim);
+    margin-bottom: 4px; font-family: 'Orbitron',sans-serif; }
+  .gauge-unit { font-size: 9px; color: var(--amber-dim); margin-top: 2px; }
+  .round-gauge canvas { display: block; }
+  #throttle-wrap { display: flex; flex-direction: column; align-items: center;
+    padding: 0 10px; border-right: 1px solid var(--border); }
+  #throttle-bar-outer { width: 28px; height: 80px; background: #0d1017;
+    border: 1px solid var(--border); border-radius: 3px; position: relative; overflow: hidden; }
+  #throttle-bar-fill { position: absolute; bottom: 0; left: 0; right: 0;
+    background: linear-gradient(to top, var(--green), #88ffcc); transition: height 0.1s; }
+  #throttle-pct { font-size: 16px; font-family: 'Orbitron',sans-serif;
+    color: var(--green); text-shadow: var(--glow-green); margin-top: 4px; }
+  #status-wrap { display: flex; flex-direction: column; align-items: center;
+    gap: 8px; padding: 0 10px; border-right: 1px solid var(--border); }
+  .status-item { display: flex; align-items: center; gap: 6px; }
+  .status-key { font-size: 9px; color: var(--amber-dim); font-family: 'Orbitron',sans-serif;
+    letter-spacing: 1px; width: 38px; }
+  .status-val { font-size: 14px; font-family: 'Orbitron',sans-serif; color: var(--amber);
+    text-shadow: var(--glow-amber); min-width: 36px; text-align: right; }
+  .status-val.ok { color: var(--green); text-shadow: var(--glow-green); }
+  .status-val.warn { color: var(--red); text-shadow: var(--glow-red); }
+  #controls-ref { flex: 1; display: grid; grid-template-columns: 1fr 1fr;
+    gap: 2px 16px; padding-left: 12px; font-size: 10px; }
+  .ctrl-row { display: flex; justify-content: space-between; }
+  .ctrl-key { background: #1a2030; border: 1px solid #2a3040; border-radius: 2px;
+    padding: 0 5px; color: var(--amber-dim); font-size: 9px; font-family: 'Orbitron',sans-serif; }
+  .ctrl-desc { color: #445; font-size: 10px; }
+  #score-screen { display: none; position: absolute; inset: 0; background: rgba(5,6,8,0.96);
+    z-index: 20; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }
+  #score-screen.show { display: flex; }
+  #rank-display { font-family: 'Orbitron',sans-serif; font-size: 100px; font-weight: 900; line-height: 1; }
+  .rank-S { color: #ffd700; text-shadow: 0 0 30px #ffd70099; }
+  .rank-A { color: var(--green); text-shadow: var(--glow-green); }
+  .rank-B { color: var(--blue); text-shadow: var(--glow-blue); }
+  .rank-C { color: var(--amber); text-shadow: var(--glow-amber); }
+  .rank-D { color: var(--red); text-shadow: var(--glow-red); }
+  #score-breakdown { font-size: 13px; line-height: 2; color: #889; text-align: center; }
+  #score-breakdown .s-label { color: var(--amber-dim); }
+  #score-breakdown .s-val { color: var(--amber); }
+  #retry-btn { font-family: 'Orbitron',sans-serif; font-size: 12px; letter-spacing: 3px;
+    color: var(--green); background: none; border: 1px solid var(--green); border-radius: 3px;
+    padding: 10px 28px; cursor: pointer; text-shadow: var(--glow-green);
+    box-shadow: var(--glow-green); transition: all 0.2s; }
+  #retry-btn:hover { background: var(--green-dim); }
+  /* Audio unlock overlay */
+  #audio-unlock {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 100;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 16px;
+    cursor: pointer;
+  }
+  #audio-unlock h2 { font-family: 'Orbitron',sans-serif; color: var(--amber); letter-spacing: 3px; }
+  #audio-unlock p { color: #889; font-size: 13px; }
+</style>
+</head>
+<body>
+
+<!-- Audio unlock screen (required by browser policy) -->
+<div id="audio-unlock">
+  <h2>FlyGO!</h2>
+  <p>クリックしてゲームを開始（音声有効化）</p>
+  <div style="color:var(--green);font-size:12px;font-family:Orbitron">► CLICK TO START ◄</div>
+</div>
+
+<div id="header">
+  <div id="logo">FLY<span>GO</span>!</div>
+  <div id="phase-badge">READY</div>
+  <div id="score-display">SCORE <span id="hdr-score">0</span></div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="gameCanvas" width="860" height="430"></canvas>
+  <div id="popup">
+    <div id="popup-title">READY FOR DEPARTURE</div>
+    <div id="popup-body">エンジンを始動し、離陸準備をしてください。<br>スロットルを上げて滑走路を加速します。</div>
+    <div id="popup-sub">► ENTER キーでエンジン始動</div>
+  </div>
+  <div id="score-screen">
+    <div style="font-family:'Orbitron',sans-serif;font-size:13px;letter-spacing:4px;color:var(--amber-dim);">FLIGHT COMPLETE</div>
+    <div id="rank-display" class="rank-A">A</div>
+    <div id="score-breakdown"></div>
+    <button id="retry-btn" onclick="retryGame()">RETRY FLIGHT</button>
+  </div>
+</div>
+
+<div id="instruction">
+  <span><span class="label">指示▶</span><span id="instr-text">ENTERキーでエンジン始動</span></span>
+  <span id="target-info"></span>
+</div>
+
+<div id="instruments">
+  <div class="gauge-wrap">
+    <div class="gauge-label">AIRSPEED</div>
+    <div class="round-gauge"><canvas id="speedGauge" width="90" height="90"></canvas></div>
+    <div class="gauge-unit">KT</div>
+  </div>
+  <div class="gauge-wrap">
+    <div class="gauge-label">ALTITUDE</div>
+    <div class="round-gauge"><canvas id="altGauge" width="90" height="90"></canvas></div>
+    <div class="gauge-unit">FT</div>
+  </div>
+  <div class="gauge-wrap">
+    <div class="gauge-label">V/S</div>
+    <div class="round-gauge"><canvas id="vsGauge" width="90" height="90"></canvas></div>
+    <div class="gauge-unit">FPM</div>
+  </div>
+  <div class="gauge-wrap">
+    <div class="gauge-label">PITCH</div>
+    <div class="round-gauge"><canvas id="pitchGauge" width="90" height="90"></canvas></div>
+    <div class="gauge-unit">DEG</div>
+  </div>
+  <div id="throttle-wrap">
+    <div class="gauge-label">THR</div>
+    <div id="throttle-bar-outer"><div id="throttle-bar-fill" style="height:0%"></div></div>
+    <div id="throttle-pct">0%</div>
+  </div>
+  <div id="status-wrap">
+    <div class="gauge-label">STATUS</div>
+    <div class="status-item"><span class="status-key">FLAP</span><span class="status-val ok" id="flap-val">UP</span></div>
+    <div class="status-item"><span class="status-key">GEAR</span><span class="status-val warn" id="gear-val">DOWN</span></div>
+    <div class="status-item"><span class="status-key">SPD</span><span class="status-val" id="spd-num" style="font-size:12px">---</span></div>
+    <div class="status-item"><span class="status-key">ALT</span><span class="status-val" id="alt-num" style="font-size:12px">---</span></div>
+  </div>
+  <div id="controls-ref">
+    <div class="ctrl-row"><span class="ctrl-key">↑/↓</span><span class="ctrl-desc">機首上げ/下げ</span></div>
+    <div class="ctrl-row"><span class="ctrl-key">A/Z</span><span class="ctrl-desc">スロットル増減</span></div>
+    <div class="ctrl-row"><span class="ctrl-key">F</span><span class="ctrl-desc">フラップ</span></div>
+    <div class="ctrl-row"><span class="ctrl-key">G</span><span class="ctrl-desc">ギア上げ/下げ</span></div>
+    <div class="ctrl-row"><span class="ctrl-key">SPC</span><span class="ctrl-desc">VRローテーション</span></div>
+    <div class="ctrl-row"><span class="ctrl-key">ENT</span><span class="ctrl-desc">スタート</span></div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════
+//  AUDIO ENGINE (Web Audio API)
+// ══════════════════════════════════════════════
+let audioCtx = null;
+let engineGain, engineOsc, engineNoise, engineFilter;
+let engineRunning = false;
+let stallBeeper = null, gearBeeper = null;
+let lastCallout = 9999;
+let audioReady = false;
+
+function initAudio() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  // ── ENGINE NOISE (layered) ──
+  const masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.6;
+  masterGain.connect(audioCtx.destination);
+
+  // Low rumble oscillator
+  engineOsc = audioCtx.createOscillator();
+  engineOsc.type = 'sawtooth';
+  engineOsc.frequency.value = 55;
+
+  const oscGain = audioCtx.createGain();
+  oscGain.gain.value = 0.08;
+
+  // Noise buffer (turbine roar)
+  const bufLen = audioCtx.sampleRate * 3;
+  const noiseBuf = audioCtx.createBuffer(1, bufLen, audioCtx.sampleRate);
+  const nd = noiseBuf.getChannelData(0);
+  for (let i = 0; i < bufLen; i++) nd[i] = Math.random() * 2 - 1;
+
+  engineNoise = audioCtx.createBufferSource();
+  engineNoise.buffer = noiseBuf;
+  engineNoise.loop = true;
+
+  // Bandpass filter shapes the noise into jet sound
+  engineFilter = audioCtx.createBiquadFilter();
+  engineFilter.type = 'bandpass';
+  engineFilter.frequency.value = 180;
+  engineFilter.Q.value = 0.4;
+
+  const noiseGain = audioCtx.createGain();
+  noiseGain.gain.value = 0;
+
+  engineGain = noiseGain; // we'll modulate this
+
+  // High-freq whine for turbine
+  const whineOsc = audioCtx.createOscillator();
+  whineOsc.type = 'sine';
+  whineOsc.frequency.value = 800;
+  const whineGain = audioCtx.createGain();
+  whineGain.gain.value = 0;
+
+  // Connections
+  engineOsc.connect(oscGain); oscGain.connect(masterGain);
+  engineNoise.connect(engineFilter); engineFilter.connect(noiseGain); noiseGain.connect(masterGain);
+  whineOsc.connect(whineGain); whineGain.connect(masterGain);
+
+  engineOsc.start(); engineNoise.start(); whineOsc.start();
+
+  // Store whine refs
+  window._whineOsc = whineOsc;
+  window._whineGain = whineGain;
+  window._oscGain = oscGain;
+
+  audioReady = true;
+}
+
+function updateEngineAudio(throttle, speed) {
+  if (!audioReady) return;
+  const t = audioCtx.currentTime;
+  const tPct = throttle / 100;
+  const spd = Math.min(speed / 300, 1);
+
+  // Noise gain (engine roar volume)
+  engineGain.gain.setTargetAtTime(tPct * 0.25 + spd * 0.05, t, 0.3);
+  // Filter freq (pitch of roar)
+  engineFilter.frequency.setTargetAtTime(120 + tPct * 300 + spd * 200, t, 0.5);
+  // Low osc freq (bass rumble)
+  engineOsc.frequency.setTargetAtTime(50 + tPct * 80 + spd * 40, t, 0.4);
+  window._oscGain.gain.setTargetAtTime(tPct * 0.06 + 0.01, t, 0.3);
+  // Turbine whine
+  window._whineOsc.frequency.setTargetAtTime(600 + tPct * 1200 + spd * 400, t, 0.4);
+  window._whineGain.gain.setTargetAtTime(tPct * 0.04 + spd * 0.02, t, 0.3);
+}
+
+function playBeep(freq, dur, vol=0.3) {
+  if (!audioReady) return;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'sine'; osc.frequency.value = freq;
+  g.gain.setValueAtTime(vol, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + dur);
+}
+
+function playTwoTone(f1, f2, dur) {
+  playBeep(f1, dur * 0.5, 0.25);
+  setTimeout(() => playBeep(f2, dur * 0.5, 0.25), dur * 500);
+}
+
+// Stall warning (repeating beep while stalling)
+let stallInterval = null;
+function startStallWarning() {
+  if (stallInterval) return;
+  stallInterval = setInterval(() => playBeep(880, 0.1, 0.4), 220);
+}
+function stopStallWarning() {
+  if (stallInterval) { clearInterval(stallInterval); stallInterval = null; }
+}
+
+// Gear warning (slow beep if gear up below threshold)
+let gearInterval = null;
+function startGearWarning() {
+  if (gearInterval) return;
+  gearInterval = setInterval(() => playBeep(440, 0.15, 0.3), 800);
+}
+function stopGearWarning() {
+  if (gearInterval) { clearInterval(gearInterval); gearInterval = null; }
+}
+
+// Altitude callouts
+const callouts = [
+  {alt: 2500, msg: 'CRUISE ALTITUDE'}, // not an approach callout, handled elsewhere
+  {alt: 500, msg: '500'},
+  {alt: 100, msg: '100'},
+  {alt: 50,  msg: '50'},
+  {alt: 30,  msg: '30'},
+  {alt: 20,  msg: '20'},
+  {alt: 10,  msg: '10'},
+];
+let lastCalledAlt = 9999;
+
+function checkCallouts() {
+  if (!audioReady) return;
+  if (gs.phase !== 'APPROACH' && gs.phase !== 'LANDING') { lastCalledAlt = 9999; return; }
+  const alt = gs.altitude;
+  for (const c of callouts) {
+    if (alt < c.alt + 5 && alt > c.alt - 25 && lastCalledAlt > c.alt) {
+      lastCalledAlt = c.alt;
+      // Synthesize callout with two beeps (simulate radio callout)
+      playTwoTone(660, 880, 0.2);
+    }
+  }
+}
+
+// Touchdown squeal
+function playTouchdown() {
+  if (!audioReady) return;
+  // Tire squeal: short noise burst
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.value = 180;
+  g.gain.setValueAtTime(0.3, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.6);
+  playBeep(220, 0.3, 0.2);
+}
+
+let touchdownSounded = false;
+
+// ══════════════════════════════════════════════
+//  GAME STATE
+// ══════════════════════════════════════════════
+const gs = {
+  phase: 'READY', speed: 0, altitude: 0, pitch: 0,
+  throttle: 0, flaps: 0, gear: true, vs: 0,
+  rollDist: 0, runwayDist: 8000, time: 0, cruiseTimer: 0,
+  score: { takeoff: 0, cruise: 0, landing: 0 },
+  popupTimer: 0, cloudOffset: 0, markOffset: 0,
+  cruiseDeviation: 0, cruiseSamples: 0, approachActive: false,
+  turbulence: 0, turbTimer: 0,
+};
+
+const keys = {};
+document.addEventListener('keydown', e => { keys[e.code] = true; handleKey(e.code); e.preventDefault(); });
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+function handleKey(code) {
+  if (code === 'Enter' && gs.phase === 'READY') startGame();
+  if (code === 'Space' && gs.phase === 'TAKEOFF_ROLL' && gs.speed >= 148) rotate();
+  if (code === 'KeyF') cycleFlaps();
+  if (code === 'KeyG') toggleGear();
+}
+
+// ══════════════════════════════════════════════
+//  GAME LOGIC
+// ══════════════════════════════════════════════
+function startGame() {
+  gs.phase = 'TAKEOFF_ROLL';
+  gs.throttle = 0;
+  setPhase('TAKEOFF_ROLL');
+  showPopup('TAKEOFF ROLL — 離陸滑走',
+    'スロットルを最大まで上げて加速してください。<br>速度計が <b style="color:#00ff88">VR 150kt</b> に達したら<br>Spaceキーで機首を引き上げます。',
+    '► A キーでスロットル増加');
+  if (audioReady) { updateEngineAudio(20, 0); }
+}
+
+function rotate() {
+  gs.phase = 'AIRBORNE'; gs.pitch = 12;
+  const diff = Math.abs(gs.speed - 150);
+  gs.score.takeoff = Math.max(0, 100 - diff * 2);
+  setPhase('AIRBORNE');
+  showPopup('VR — ローテーション！',
+    'VR（Velocity Rotate）速度に達しました！<br>機首を引き上げ、上昇に移ります。<br>目標: 高度 <b style="color:#00ff88">3000ft</b>、速度 <b style="color:#00ff88">250kt</b>',
+    '► ↑/↓で機首角度を調整');
+  playBeep(660, 0.15); setTimeout(() => playBeep(880, 0.15), 200);
+}
+
+function cycleFlaps() { gs.flaps = (gs.flaps + 1) % 3; playBeep(440, 0.1, 0.2); }
+function toggleGear() {
+  if (gs.phase === 'READY' || gs.phase === 'TAKEOFF_ROLL') return;
+  gs.gear = !gs.gear;
+  playBeep(gs.gear ? 330 : 550, 0.2, 0.25);
+}
+function setPhase(p) {
+  gs.phase = p;
+  document.getElementById('phase-badge').textContent = p.replace('_',' ');
+}
+
+// ══════════════════════════════════════════════
+//  PHYSICS
+// ══════════════════════════════════════════════
+function physics(dt) {
+  if (gs.phase === 'READY' || gs.phase === 'LANDED') return;
+
+  if (keys['KeyA']) gs.throttle = Math.min(100, gs.throttle + 40 * dt);
+  if (keys['KeyZ']) gs.throttle = Math.max(0, gs.throttle - 40 * dt);
+
+  if (gs.phase !== 'TAKEOFF_ROLL') {
+    if (keys['ArrowUp'])   gs.pitch = Math.min(30, gs.pitch + 12 * dt);
+    if (keys['ArrowDown']) gs.pitch = Math.max(-15, gs.pitch - 12 * dt);
+  }
+
+  let drag = 0.015;
+  if (gs.gear) drag += 0.005;
+  if (gs.flaps === 1) drag += 0.008;
+  if (gs.flaps === 2) drag += 0.018;
+
+  const thrust = gs.throttle / 100 * 300;
+  const speedChange = (thrust - gs.speed * drag * gs.speed * 0.003) * dt * 0.5;
+  gs.speed = Math.max(0, gs.speed + speedChange);
+
+  if (gs.phase === 'TAKEOFF_ROLL') {
+    gs.rollDist += gs.speed * dt * 1.5;
+    gs.markOffset = (gs.markOffset + gs.speed * dt * 2) % 80;
+    gs.altitude = 0; gs.vs = 0;
+    updateEngineAudio(gs.throttle, gs.speed);
+    return;
+  }
+
+  // Turbulence
+  gs.turbTimer += dt;
+  if (gs.turbTimer > 2 + Math.random() * 3) {
+    gs.turbulence = (Math.random() - 0.5) * 0.6;
+    gs.turbTimer = 0;
+  }
+  gs.turbulence *= (1 - dt * 1.5);
+
+  if (gs.speed > 80) {
+    const liftFactor = Math.max(0, (gs.speed - 80) / 80);
+    const targetVs = (gs.pitch + gs.turbulence * 2) * liftFactor * 400;
+    gs.vs += (targetVs - gs.vs) * dt * 1.5;
+  } else { gs.vs = 0; }
+  gs.altitude = Math.max(0, gs.altitude + gs.vs * dt / 60);
+
+  updateEngineAudio(gs.throttle, gs.speed);
+
+  // Stall warning
+  if (gs.speed < 110 && gs.altitude > 50) startStallWarning();
+  else stopStallWarning();
+
+  // Gear warning: approach with gear up below 1000ft
+  if ((gs.phase === 'APPROACH' || gs.phase === 'LANDING') && !gs.gear && gs.altitude < 1000)
+    startGearWarning();
+  else stopGearWarning();
+
+  checkCallouts();
+
+  // Phase transitions
+  if (gs.phase === 'AIRBORNE' && gs.altitude >= 2900 && gs.speed >= 200) {
+    gs.phase = 'CRUISE'; gs.cruiseTimer = 0; gs.cruiseDeviation = 0; gs.cruiseSamples = 0;
+    setPhase('CRUISE');
+    showPopup('CRUISE — 巡航フェーズ',
+      '所定高度に到達しました！<br>目標: 高度 <b style="color:#00ff88">3000ft</b>、速度 <b style="color:#00ff88">250kt</b><br>安定した飛行を20秒間維持してください。',
+      '► 高度と速度をできるだけキープ');
+    playBeep(528, 0.3);
+  }
+
+  if (gs.phase === 'CRUISE') {
+    gs.cruiseTimer += dt;
+    gs.cruiseDeviation += (Math.abs(gs.altitude-3000)/3000 + Math.abs(gs.speed-250)/250) * dt;
+    gs.cruiseSamples += dt;
+    gs.cloudOffset = (gs.cloudOffset - gs.speed * dt * 0.08) % 860;
+
+    if (gs.cruiseTimer >= 20) {
+      const avgDev = gs.cruiseDeviation / gs.cruiseSamples;
+      gs.score.cruise = Math.max(0, Math.round(100 - avgDev * 500));
+      gs.phase = 'APPROACH'; gs.runwayDist = 8000; gs.approachActive = false;
+      lastCalledAlt = 9999;
+      setPhase('APPROACH');
+      showPopup('APPROACH — 進入開始',
+        'ATC: "Cleared ILS Approach Runway 34L"<br>ILS（計器着陸装置）に従い滑走路へ進入します。<br>目標: 速度 <b style="color:#00ff88">145kt</b>、降下率 <b style="color:#00ff88">-700fpm</b>',
+        '► スロットルを絞り、フラップをLNDに設定 (F×2)');
+      playTwoTone(440, 880, 0.3);
+    }
+  }
+
+  if (gs.phase === 'APPROACH') {
+    gs.runwayDist -= gs.speed * dt * 1.5;
+    gs.cloudOffset = (gs.cloudOffset - gs.speed * dt * 0.08) % 860;
+    if (gs.runwayDist < 200 && gs.altitude < 100) {
+      gs.phase = 'LANDING'; setPhase('LANDING');
+      showPopup('FINAL — 最終進入',
+        '滑走路が目前です！<br>Vref <b style="color:#00ff88">135kt以下</b>でタッチダウンしてください。<br>フレア（機首をわずかに上げ）してから着地。',
+        '► スロットルをアイドルに');
+    }
+  }
+
+  if (gs.phase === 'LANDING') {
+    gs.markOffset = (gs.markOffset + gs.speed * dt * 2) % 80;
+    if (gs.altitude <= 0 && gs.speed < 200) {
+      if (!touchdownSounded) { playTouchdown(); touchdownSounded = true; }
+      gs.altitude = 0; gs.vs = 0;
+      const spdDiff = Math.abs(gs.speed - 130);
+      gs.score.landing = Math.max(0, 100 - spdDiff * 1.5);
+      gs.speed *= (1 - 0.12 * dt * 10);
+      if (gs.speed < 5) { gs.speed = 0; endGame(); }
+    }
+  }
+
+  gs.time += dt;
+}
+
+function endGame() {
+  gs.phase = 'LANDED'; setPhase('LANDED');
+  stopStallWarning(); stopGearWarning();
+  const total = Math.round((gs.score.takeoff + gs.score.cruise + gs.score.landing) / 3);
+  let rank = total >= 90 ? 'S' : total >= 75 ? 'A' : total >= 55 ? 'B' : total >= 35 ? 'C' : 'D';
+  document.getElementById('rank-display').textContent = rank;
+  document.getElementById('rank-display').className = `rank-${rank}`;
+  document.getElementById('score-breakdown').innerHTML = `
+    <span class="s-label">離陸スコア</span>  <span class="s-val">${gs.score.takeoff}</span><br>
+    <span class="s-label">巡航スコア</span>  <span class="s-val">${gs.score.cruise}</span><br>
+    <span class="s-label">着陸スコア</span>  <span class="s-val">${gs.score.landing}</span><br>
+    <span class="s-label">総合スコア</span>  <span class="s-val" style="font-size:18px;color:var(--amber)">${total}</span>
+  `;
+  document.getElementById('score-screen').classList.add('show');
+  // Fanfare
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => playBeep(f, 0.3), i * 180));
+}
+
+function retryGame() {
+  document.getElementById('score-screen').classList.remove('show');
+  touchdownSounded = false; lastCalledAlt = 9999;
+  stopStallWarning(); stopGearWarning();
+  Object.assign(gs, {
+    phase:'READY', speed:0, altitude:0, pitch:0, throttle:0,
+    flaps:0, gear:true, vs:0, rollDist:0, runwayDist:8000,
+    time:0, cruiseTimer:0, score:{takeoff:0,cruise:0,landing:0},
+    popupTimer:0, cloudOffset:0, markOffset:0,
+    cruiseDeviation:0, cruiseSamples:0, approachActive:false,
+    turbulence:0, turbTimer:0,
+  });
+  hidePopup();
+  document.getElementById('popup').classList.remove('hidden');
+  document.getElementById('popup-title').textContent = 'READY FOR DEPARTURE';
+  document.getElementById('popup-body').innerHTML = 'エンジンを始動し、離陸準備をしてください。<br>スロットルを上げて滑走路を加速します。';
+  document.getElementById('popup-sub').innerHTML = '► ENTER キーでエンジン始動';
+  gs.popupTimer = 999;
+  updateEngineAudio(0, 0);
+}
+
+// ══════════════════════════════════════════════
+//  POPUP
+// ══════════════════════════════════════════════
+function showPopup(title, body, sub='') {
+  const el = document.getElementById('popup');
+  el.classList.remove('hidden');
+  document.getElementById('popup-title').textContent = title;
+  document.getElementById('popup-body').innerHTML = body;
+  document.getElementById('popup-sub').innerHTML = sub;
+  gs.popupTimer = 840;
+}
+function hidePopup() { document.getElementById('popup').classList.add('hidden'); }
+
+// ══════════════════════════════════════════════
+//  CANVAS RENDERING
+// ══════════════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const W = 860, H = 430;
+
+function drawScene() {
+  ctx.clearRect(0, 0, W, H);
+  const p = gs.phase;
+
+  if (p === 'READY' || p === 'TAKEOFF_ROLL' || p === 'LANDING') drawRunwayScene();
+  else if (p === 'AIRBORNE' || p === 'CRUISE') drawCruiseScene();
+  else if (p === 'APPROACH') drawApproachScene();
+  else if (p === 'LANDED') drawRunwayScene();
+
+  // Turbulence shake effect
+  if (gs.turbulence && Math.abs(gs.turbulence) > 0.05 && p !== 'TAKEOFF_ROLL' && p !== 'READY') {
+    ctx.fillStyle = `rgba(255,255,255,${Math.abs(gs.turbulence) * 0.03})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  if (p !== 'READY' && p !== 'TAKEOFF_ROLL' && p !== 'LANDED') drawADI();
+  if (p === 'APPROACH' || p === 'LANDING') drawGlidePath();
+  if (p === 'TAKEOFF_ROLL') drawVROverlay();
+
+  // Cockpit frame overlay (always)
+  drawCockpitFrame();
+}
+
+// ─── COCKPIT FRAME ───────────────────────────
+function drawCockpitFrame() {
+  // Dark vignette/frame to simulate cockpit window
+  const vg = ctx.createRadialGradient(W/2, H/2, H*0.25, W/2, H/2, H*0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Glareshield (instrument panel top)
+  const gs2 = ctx.createLinearGradient(0, H - 40, 0, H);
+  gs2.addColorStop(0, '#0a0e14');
+  gs2.addColorStop(1, '#050708');
+  ctx.fillStyle = gs2;
+  ctx.fillRect(0, H - 38, W, 38);
+
+  // Windscreen pillars (left & right)
+  ctx.fillStyle = '#070c12';
+  // Left pillar
+  ctx.beginPath();
+  ctx.moveTo(0, 0); ctx.lineTo(60, 0); ctx.lineTo(20, H - 38); ctx.lineTo(0, H - 38);
+  ctx.fill();
+  // Right pillar
+  ctx.beginPath();
+  ctx.moveTo(W, 0); ctx.lineTo(W - 60, 0); ctx.lineTo(W - 20, H - 38); ctx.lineTo(W, H - 38);
+  ctx.fill();
+
+  // Center divider line (thin)
+  ctx.strokeStyle = 'rgba(30,40,60,0.8)';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(W/2, 0); ctx.lineTo(W/2, H - 38); ctx.stroke();
+
+  // Glare shield top edge
+  ctx.strokeStyle = '#1a2535';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(20, H - 38); ctx.lineTo(W - 20, H - 38); ctx.stroke();
+
+  // Aircraft nose silhouette (subtle, bottom center)
+  ctx.fillStyle = 'rgba(8,12,18,0.9)';
+  ctx.beginPath();
+  ctx.ellipse(W/2, H + 20, 80, 32, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// ─── RUNWAY SCENE ───────────────────────────
+function drawRunwayScene() {
+  // Sky
+  const skyG = ctx.createLinearGradient(0, 0, 0, H * 0.55);
+  skyG.addColorStop(0, '#020408');
+  skyG.addColorStop(0.6, '#061228');
+  skyG.addColorStop(1, '#0d2040');
+  ctx.fillStyle = skyG;
+  ctx.fillRect(0, 0, W, H * 0.56);
+
+  // Stars
+  for (let i = 0; i < 55; i++) {
+    const sx = (i * 137.5) % W, sy = (i * 73.1) % (H * 0.48);
+    const bri = Math.sin(Date.now() * 0.001 + i) * 0.4 + 0.6;
+    ctx.fillStyle = i % 5 === 0 ? '#aaccff' : '#8899cc';
+    ctx.globalAlpha = bri * 0.65;
+    ctx.fillRect(sx, sy, i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // Horizon glow
+  const hg = ctx.createLinearGradient(0, H * 0.5, 0, H * 0.58);
+  hg.addColorStop(0, 'rgba(20,50,100,0.5)'); hg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hg; ctx.fillRect(0, H * 0.5, W, H * 0.1);
+
+  // Ground
+  const gG = ctx.createLinearGradient(0, H * 0.55, 0, H);
+  gG.addColorStop(0, '#0c1408'); gG.addColorStop(1, '#050a03');
+  ctx.fillStyle = gG; ctx.fillRect(0, H * 0.55, W, H * 0.45);
+
+  const VP = { x: W / 2, y: H * 0.48 };
+  const RW_BOT = 155, RW_TOP = 7;
+
+  // Runway surface
+  ctx.beginPath();
+  ctx.moveTo(VP.x - RW_TOP, VP.y); ctx.lineTo(VP.x + RW_TOP, VP.y);
+  ctx.lineTo(W/2 + RW_BOT, H - 38); ctx.lineTo(W/2 - RW_BOT, H - 38);
+  ctx.closePath();
+  ctx.fillStyle = '#1c2028'; ctx.fill();
+
+  // Runway edge lights (white/amber dots)
+  const numLights = 14;
+  for (let i = 1; i < numLights; i++) {
+    const t = i / numLights;
+    const tp = Math.pow(t, 1.3);
+    const y = VP.y + (H - 38 - VP.y) * t;
+    const hw = RW_TOP + (RW_BOT - RW_TOP) * tp;
+    const r = 2 + t * 2;
+    const alpha = 0.5 + t * 0.5;
+    // Left light
+    ctx.fillStyle = `rgba(255,240,180,${alpha})`;
+    ctx.beginPath(); ctx.arc(W/2 - hw, y, r, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = `rgba(255,240,180,${alpha * 0.4})`;
+    ctx.beginPath(); ctx.arc(W/2 - hw, y, r * 2.5, 0, Math.PI*2); ctx.fill();
+    // Right light
+    ctx.fillStyle = `rgba(255,240,180,${alpha})`;
+    ctx.beginPath(); ctx.arc(W/2 + hw, y, r, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = `rgba(255,240,180,${alpha * 0.4})`;
+    ctx.beginPath(); ctx.arc(W/2 + hw, y, r * 2.5, 0, Math.PI*2); ctx.fill();
+  }
+
+  // Runway edge stripes
+  ctx.strokeStyle = 'rgba(255,252,210,0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(VP.x - RW_TOP, VP.y); ctx.lineTo(W/2 - RW_BOT, H-38); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(VP.x + RW_TOP, VP.y); ctx.lineTo(W/2 + RW_BOT, H-38); ctx.stroke();
+
+  // Threshold markings (8 thick stripes at bottom)
+  const threshY = H - 38;
+  const threshLen = 50;
+  for (let i = -3; i <= 3; i++) {
+    if (i === 0) continue;
+    const tx = W/2 + i * 22;
+    const tw = 10;
+    ctx.fillStyle = 'rgba(255,252,200,0.55)';
+    ctx.fillRect(tx - tw/2, threshY - threshLen, tw, threshLen * 0.7);
+  }
+
+  // Touchdown zone markings (perspective-correct)
+  for (let row = 0; row < 3; row++) {
+    const t = 0.25 + row * 0.12;
+    const tp = Math.pow(t, 1.3);
+    const y = VP.y + (H - 38 - VP.y) * t;
+    const hw = RW_TOP + (RW_BOT - RW_TOP) * tp;
+    const markW = hw * 0.12, markH = (H - 38 - VP.y) * 0.03 + 2;
+    const alpha = 0.4 + t * 0.3;
+    for (const side of [-1, 1]) {
+      const mx = W/2 + side * hw * 0.55;
+      ctx.fillStyle = `rgba(255,252,200,${alpha})`;
+      ctx.fillRect(mx - markW, y - markH/2, markW * 2, markH);
+    }
+  }
+
+  // Centerline dashes (scrolling)
+  const numMarks = 16;
+  for (let i = 0; i < numMarks; i++) {
+    const t = ((i / numMarks) + gs.markOffset / (80 * numMarks)) % 1;
+    const tp = Math.pow(t, 1.4);
+    const y = VP.y + (H - 38 - VP.y) * t;
+    const w = (RW_TOP + (RW_BOT - RW_TOP) * tp) * 0.07;
+    const h2 = (H - 38 - VP.y) / numMarks * 0.38;
+    if (t > 0.04) {
+      ctx.fillStyle = `rgba(255,252,200,${0.55 * t})`;
+      ctx.fillRect(W/2 - w/2, y - h2/2, w, h2);
+    }
+  }
+
+  // Runway number "34L"
+  ctx.save();
+  ctx.font = 'bold 28px Orbitron,monospace';
+  ctx.fillStyle = 'rgba(255,252,200,0.22)';
+  ctx.textAlign = 'center';
+  ctx.fillText('34L', W/2, H - 55);
+  ctx.restore();
+}
+
+// ─── VOLUMETRIC CLOUDS ───────────────────────
+function drawVolumCloud(cx, cy, rBase, layers, col, alpha) {
+  const positions = [
+    {ox:0, oy:0, r:1.0},
+    {ox:-rBase*0.4, oy:rBase*0.1, r:0.75},
+    {ox: rBase*0.4, oy:rBase*0.05, r:0.7},
+    {ox:-rBase*0.2, oy:-rBase*0.15, r:0.55},
+    {ox: rBase*0.3, oy:-rBase*0.1, r:0.5},
+    {ox: rBase*0.1, oy: rBase*0.2, r:0.6},
+  ].slice(0, layers);
+
+  for (const pos of positions) {
+    const px = cx + pos.ox, py = cy + pos.oy, pr = rBase * pos.r;
+    // Shadow (bottom)
+    const sg = ctx.createRadialGradient(px, py + pr * 0.3, 0, px, py, pr);
+    sg.addColorStop(0, `rgba(40,50,80,${alpha * 0.5})`);
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.ellipse(px, py + pr*0.2, pr, pr*0.5, 0, 0, Math.PI*2); ctx.fill();
+
+    // Main body
+    const bg = ctx.createRadialGradient(px - pr*0.15, py - pr*0.15, pr*0.1, px, py, pr);
+    bg.addColorStop(0, `rgba(${col},${alpha * 0.85})`);
+    bg.addColorStop(0.6, `rgba(${col},${alpha * 0.4})`);
+    bg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI*2); ctx.fill();
+
+    // Highlight (top-left)
+    const hg2 = ctx.createRadialGradient(px - pr*0.25, py - pr*0.3, 0, px, py, pr*0.6);
+    hg2.addColorStop(0, `rgba(200,215,255,${alpha * 0.35})`);
+    hg2.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hg2;
+    ctx.beginPath(); ctx.arc(px, py, pr * 0.6, 0, Math.PI*2); ctx.fill();
+  }
+}
+
+// ─── CRUISE SCENE ───────────────────────────
+const cloudDefs = [
+  {bx:80,  y:65,  r:55, layers:5, col:'120,140,180'},
+  {bx:260, y:50,  r:40, layers:4, col:'110,130,170'},
+  {bx:430, y:80,  r:65, layers:6, col:'130,145,185'},
+  {bx:610, y:60,  r:48, layers:5, col:'115,135,175'},
+  {bx:780, y:75,  r:52, layers:5, col:'125,140,180'},
+  {bx:-70, y:58,  r:58, layers:6, col:'120,138,178'},
+  {bx:950, y:70,  r:45, layers:4, col:'118,136,176'},
+];
+
+function drawCruiseScene() {
+  const skyG = ctx.createLinearGradient(0, 0, 0, H * 0.62);
+  skyG.addColorStop(0, '#010206'); skyG.addColorStop(0.6, '#030c1a'); skyG.addColorStop(1, '#071830');
+  ctx.fillStyle = skyG; ctx.fillRect(0, 0, W, H * 0.62);
+
+  // Stars
+  for (let i = 0; i < 90; i++) {
+    const sx = ((i * 193.7 + gs.cloudOffset * 0.08) % W + W) % W;
+    const sy = (i * 57.3) % (H * 0.5);
+    const bri = Math.sin(Date.now() * 0.002 + i) * 0.3 + 0.7;
+    ctx.globalAlpha = bri * 0.55;
+    ctx.fillStyle = i % 7 === 0 ? '#ddeeff' : '#8899bb';
+    ctx.fillRect(sx, sy, i % 5 === 0 ? 2 : 1, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // Horizon
+  const hg3 = ctx.createLinearGradient(0, H * 0.56, 0, H * 0.66);
+  hg3.addColorStop(0, 'rgba(20,60,130,0.5)'); hg3.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hg3; ctx.fillRect(0, H * 0.56, W, H * 0.12);
+
+  // Ground (city lights at night)
+  const gG = ctx.createLinearGradient(0, H * 0.62, 0, H - 38);
+  gG.addColorStop(0, '#050a03'); gG.addColorStop(1, '#030603');
+  ctx.fillStyle = gG; ctx.fillRect(0, H * 0.62, W, H * 0.38);
+
+  for (let i = 0; i < 70; i++) {
+    const lx = ((i * 271.3 + gs.cloudOffset * 0.25) % W + W) % W;
+    const ly = H * 0.65 + (i * 53.1) % (H * 0.28);
+    const bri = Math.sin(Date.now() * 0.003 + i) * 0.3 + 0.7;
+    const cols = ['#ffcc44','#ff8844','#44aaff','#ff4488','#aaffcc'];
+    ctx.fillStyle = cols[i % 5]; ctx.globalAlpha = bri * 0.55;
+    ctx.fillRect(lx, ly, i % 3 === 0 ? 3 : 2, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // Volumetric clouds
+  for (const c of cloudDefs) {
+    const cx2 = ((c.bx + gs.cloudOffset) % (W + 300) + W + 300) % (W + 300) - 150;
+    drawVolumCloud(cx2, c.y, c.r, c.layers, c.col, 0.25);
+  }
+}
+
+// ─── APPROACH SCENE ─────────────────────────
+function drawApproachScene() {
+  drawCruiseScene();
+
+  const dist = gs.runwayDist;
+  const scale = Math.max(0.02, Math.min(1, 1 - dist / 9000));
+  const VPx = W / 2, VPy = H * 0.62;
+
+  if (dist < 7500) {
+    const rw = 90 * scale + 4;
+    const rh = 32 * scale + 2;
+    const rx = VPx - rw, ry = VPy - rh / 2;
+
+    // Runway surface
+    ctx.fillStyle = '#1c2028';
+    ctx.fillRect(rx, ry, rw * 2, rh);
+
+    // Edge lights
+    const numL = Math.max(2, Math.round(8 * scale));
+    for (let i = 0; i <= numL; i++) {
+      const lx = rx + (rw * 2 / numL) * i;
+      const lr = Math.max(1, 2 * scale);
+      ctx.fillStyle = `rgba(255,240,180,${scale * 0.9})`;
+      ctx.beginPath(); ctx.arc(lx, ry, lr, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(lx, ry + rh, lr, 0, Math.PI*2); ctx.fill();
+    }
+
+    // Edge stripes
+    ctx.strokeStyle = `rgba(255,252,200,${scale * 0.8})`;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rx, ry, rw * 2, rh);
+
+    // Centerline
+    ctx.fillStyle = `rgba(255,252,200,${scale * 0.7})`;
+    ctx.fillRect(VPx - 1, ry, 2, rh);
+
+    // Threshold stripes
+    if (scale > 0.15) {
+      for (let i = -2; i <= 2; i++) {
+        if (i === 0) continue;
+        const tx = VPx + i * (rw * 0.28);
+        const tw = Math.max(1, rw * 0.1), th = rh * 0.5;
+        ctx.fillStyle = `rgba(255,252,200,${scale * 0.5})`;
+        ctx.fillRect(tx - tw/2, ry, tw, th);
+      }
+    }
+
+    // PAPI lights
+    const papiY = ry + rh + 3 * scale + 2;
+    const onPath = gs.vs < -550 && gs.vs > -950;
+    for (let i = 0; i < 4; i++) {
+      const px = rx + (rw * 2 / 4) * i + rw * 0.25;
+      const pr2 = Math.max(1.5, 4 * scale);
+      ctx.fillStyle = i < 2 ? '#ff3344' : (onPath ? '#00ff44' : '#ff3344');
+      ctx.beginPath(); ctx.arc(px, papiY, pr2, 0, Math.PI*2); ctx.fill();
+      // Glow
+      const pg = ctx.createRadialGradient(px, papiY, 0, px, papiY, pr2 * 3);
+      pg.addColorStop(0, i < 2 ? 'rgba(255,50,60,0.4)' : (onPath ? 'rgba(0,255,70,0.4)' : 'rgba(255,50,60,0.4)'));
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px, papiY, pr2 * 3, 0, Math.PI*2); ctx.fill();
+    }
+
+    // Approach lighting (ALSF bars)
+    if (dist < 5000 && scale > 0.1) {
+      const numBars = Math.round(5 * scale);
+      for (let b = 1; b <= numBars; b++) {
+        const barY = VPy + rh/2 + (H * 0.06) * b * scale;
+        const barW = rw * (0.5 + b * 0.15);
+        ctx.strokeStyle = `rgba(255,250,220,${scale * 0.4 / b})`;
+        ctx.lineWidth = Math.max(0.5, 1.5 * scale);
+        ctx.beginPath(); ctx.moveTo(VPx - barW, barY); ctx.lineTo(VPx + barW, barY); ctx.stroke();
+        // Center flash
+        ctx.fillStyle = `rgba(255,250,220,${scale * 0.5 / b})`;
+        ctx.fillRect(VPx - 2, barY - 2, 4, 4);
+      }
+    }
+  }
+
+  // ILS glide path dashed line
+  if (dist < 6000) {
+    ctx.strokeStyle = 'rgba(0,255,136,0.25)';
+    ctx.setLineDash([4, 7]); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(VPx, VPy); ctx.lineTo(W/2 + 35, H * 0.7); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+// ─── ADI ─────────────────────────────────────
+function drawADI() {
+  const cx = W - 55, cy = 55, r = 40;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2); ctx.clip();
+
+  const pitchPx = gs.pitch * 1.5 + gs.turbulence * 8;
+  ctx.fillStyle = '#0a1f40'; ctx.fillRect(cx-r, cy-r, r*2, r+pitchPx);
+  ctx.fillStyle = '#152808'; ctx.fillRect(cx-r, cy+pitchPx, r*2, r*2);
+
+  ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx-r, cy+pitchPx); ctx.lineTo(cx+r, cy+pitchPx); ctx.stroke();
+
+  for (let p2 = -10; p2 <= 30; p2 += 5) {
+    const py2 = cy + pitchPx - p2 * 1.5;
+    if (py2 < cy - r || py2 > cy + r) continue;
+    ctx.strokeStyle = 'rgba(255,252,200,0.5)'; ctx.lineWidth = 0.8;
+    const hw = p2 === 0 ? r - 2 : 14;
+    ctx.beginPath(); ctx.moveTo(cx-hw, py2); ctx.lineTo(cx+hw, py2); ctx.stroke();
+    if (p2 !== 0) {
+      ctx.fillStyle = 'rgba(255,252,200,0.4)';
+      ctx.font = '6px monospace'; ctx.textAlign = 'right';
+      ctx.fillText(Math.abs(p2), cx - hw - 2, py2 + 2);
+    }
+  }
+  ctx.restore();
+
+  // Aircraft symbol
+  ctx.strokeStyle = '#ffee44'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(cx-14, cy); ctx.lineTo(cx+14, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy-8); ctx.lineTo(cx, cy+4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx-6, cy+4); ctx.lineTo(cx+6, cy+4); ctx.stroke();
+
+  // Border
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI*2);
+  ctx.strokeStyle = '#2a3040'; ctx.lineWidth = 2.5; ctx.stroke();
+
+  ctx.fillStyle = 'rgba(255,179,0,0.5)';
+  ctx.font = '8px Orbitron,monospace'; ctx.textAlign = 'center';
+  ctx.fillText('ADI', cx, cy + r + 10);
+}
+
+// ─── GLIDE PATH INDICATOR ───────────────────
+function drawGlidePath() {
+  const gw = 20, gh = 80;
+  const gx = W - 110, gy = H/2 - gh/2;
+
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(gx-5, gy-14, gw+10, gh+20);
+  ctx.strokeStyle = '#1a2535'; ctx.lineWidth = 1;
+  ctx.strokeRect(gx, gy, gw, gh);
+
+  // Scale marks
+  for (let i = 0; i <= 4; i++) {
+    const my = gy + (gh / 4) * i;
+    ctx.fillStyle = '#2a3545'; ctx.fillRect(gx, my - 0.5, gw, 1);
+  }
+
+  // Target band
+  ctx.fillStyle = 'rgba(0,255,136,0.2)';
+  ctx.fillRect(gx, gy + gh/2 - 6, gw, 12);
+  ctx.fillStyle = 'rgba(0,255,136,0.5)';
+  ctx.fillRect(gx, gy + gh/2 - 1, gw, 2);
+
+  const idealVs = -700;
+  const deviation = Math.max(-1, Math.min(1, (gs.vs - idealVs) / 400));
+  const markerY = gy + gh/2 + deviation * gh/2;
+  const onPath = Math.abs(deviation) < 0.15;
+  const mc = onPath ? '#00ff88' : (Math.abs(deviation) > 0.5 ? '#ff3344' : '#ff9900');
+
+  ctx.fillStyle = mc; ctx.shadowColor = mc; ctx.shadowBlur = 6;
+  ctx.beginPath(); ctx.arc(gx+gw/2, markerY, 5, 0, Math.PI*2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = 'rgba(255,179,0,0.5)';
+  ctx.font = '7px Orbitron,monospace'; ctx.textAlign = 'center';
+  ctx.fillText('G/S', gx+gw/2, gy-4);
+  ctx.fillStyle = mc; ctx.font = '7px monospace';
+  ctx.fillText(Math.round(gs.vs), gx+gw/2, gy+gh+9);
+}
+
+// ─── VR OVERLAY ──────────────────────────────
+function drawVROverlay() {
+  const pct = Math.min(1, gs.speed / 150);
+  const cx2 = 55, cy2 = 55, r2 = 40;
+  ctx.save();
+  ctx.strokeStyle = '#1a2030'; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.arc(cx2, cy2, r2, -Math.PI*0.75, Math.PI*0.75); ctx.stroke();
+
+  const color = pct > 0.9 ? '#00ff88' : pct > 0.6 ? '#ffb300' : '#336699';
+  ctx.strokeStyle = color; ctx.lineWidth = 5; ctx.shadowColor = color; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.arc(cx2, cy2, r2, -Math.PI*0.75, -Math.PI*0.75 + pct*Math.PI*1.5); ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = color; ctx.font = 'bold 16px Orbitron,monospace'; ctx.textAlign = 'center';
+  ctx.fillText(Math.round(gs.speed), cx2, cy2 + 5);
+  ctx.font = '8px Orbitron,monospace'; ctx.fillStyle = '#556';
+  ctx.fillText('KT', cx2, cy2 + 16);
+
+  if (gs.speed >= 148) {
+    ctx.fillStyle = '#00ff88'; ctx.shadowColor = '#00ff88'; ctx.shadowBlur = 10;
+    ctx.font = 'bold 9px Orbitron,monospace';
+    ctx.fillText('VR! SPACE', cx2, cy2 - r2 - 8);
+    ctx.shadowBlur = 0;
+  } else {
+    ctx.fillStyle = '#ffb300'; ctx.font = '8px Orbitron,monospace';
+    ctx.fillText('VR 150kt', cx2, cy2 - r2 - 8);
+  }
+  ctx.restore();
+}
+
+// ─── ROUND GAUGE ─────────────────────────────
+function drawRoundGauge(id, value, min, max, target) {
+  const cvs = document.getElementById(id);
+  if (!cvs) return;
+  const c = cvs.getContext('2d');
+  const cw = 90, ch = 90, cx = 45, cy = 45, r = 38;
+  c.clearRect(0, 0, cw, ch);
+
+  c.fillStyle = '#08090d';
+  c.beginPath(); c.arc(cx, cy, r, 0, Math.PI*2); c.fill();
+
+  // Subtle inner ring shadow
+  const ig = c.createRadialGradient(cx, cy, r*0.6, cx, cy, r);
+  ig.addColorStop(0, 'rgba(0,0,0,0)'); ig.addColorStop(1, 'rgba(0,0,0,0.6)');
+  c.fillStyle = ig; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI*2); c.fill();
+
+  const startA = -Math.PI * 0.75, sweep = Math.PI * 1.5;
+
+  // Background arc
+  c.strokeStyle = '#141c28'; c.lineWidth = 5;
+  c.beginPath(); c.arc(cx, cy, r-4, startA, startA+sweep); c.stroke();
+
+  // Tick marks
+  for (let i = 0; i <= 10; i++) {
+    const t2 = i/10, angle = startA + t2*sweep;
+    const isMain = i % 2 === 0;
+    const inner = r - (isMain ? 11 : 7), outer = r - 4;
+    c.strokeStyle = isMain ? '#3a4a5a' : '#252f3a'; c.lineWidth = isMain ? 1.5 : 0.8;
+    c.beginPath();
+    c.moveTo(cx+Math.cos(angle)*inner, cy+Math.sin(angle)*inner);
+    c.lineTo(cx+Math.cos(angle)*outer, cy+Math.sin(angle)*outer);
+    c.stroke();
+  }
+
+  // Target marker
+  if (target !== null) {
+    const tp = Math.max(0, Math.min(1, (target-min)/(max-min)));
+    const ta = startA + tp*sweep;
+    c.strokeStyle = '#00ff88'; c.lineWidth = 2.5;
+    c.shadowColor = '#00ff88'; c.shadowBlur = 6;
+    c.beginPath();
+    c.moveTo(cx+Math.cos(ta)*(r-10), cy+Math.sin(ta)*(r-10));
+    c.lineTo(cx+Math.cos(ta)*r, cy+Math.sin(ta)*r);
+    c.stroke(); c.shadowBlur = 0;
+  }
+
+  const pct = Math.max(0, Math.min(1, (value-min)/(max-min)));
+  const va = startA + pct*sweep;
+  const isGood = target !== null && Math.abs(value-target)/(max-min) < 0.07;
+  const arcColor = isGood ? '#00ff88' : (pct > 0.88 ? '#ff3344' : '#ffb300');
+
+  c.strokeStyle = arcColor; c.lineWidth = 4;
+  c.shadowColor = arcColor; c.shadowBlur = 8;
+  c.beginPath(); c.arc(cx, cy, r-4, startA, va); c.stroke();
+  c.shadowBlur = 0;
+
+  // Needle
+  c.strokeStyle = '#fffbe0'; c.lineWidth = 1.5;
+  c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx+Math.cos(va)*(r-11), cy+Math.sin(va)*(r-11)); c.stroke();
+  // Counter-needle (tail)
+  c.strokeStyle = 'rgba(255,252,224,0.35)'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx-Math.cos(va)*8, cy-Math.sin(va)*8); c.stroke();
+  // Cap
+  c.fillStyle = '#ccd0d8'; c.beginPath(); c.arc(cx, cy, 3.5, 0, Math.PI*2); c.fill();
+
+  // Value
+  c.fillStyle = arcColor; c.font = 'bold 13px Orbitron,monospace';
+  c.textAlign = 'center'; c.fillText(Math.round(value), cx, cy+7);
+
+  // Outer ring
+  c.beginPath(); c.arc(cx, cy, r, 0, Math.PI*2);
+  c.strokeStyle = '#1a2030'; c.lineWidth = 2; c.stroke();
+}
+
+// ══════════════════════════════════════════════
+//  UI UPDATE
+// ══════════════════════════════════════════════
+function updateUI() {
+  const instrs = {
+    READY: 'ENTERキーでエンジン始動',
+    TAKEOFF_ROLL: gs.speed < 148
+      ? `スロットルを最大に (Aキー) — ${Math.round(gs.speed)}kt / VR 150kt まで加速`
+      : '▶▶ SPACE キーでローテーション！',
+    AIRBORNE: `上昇中 — 目標: 3000ft (現在 ${Math.round(gs.altitude)}ft) / 250kt`,
+    CRUISE: `巡航維持 — 残り ${Math.max(0,20-Math.round(gs.cruiseTimer))}秒 / 高度3000ft・速度250ktをキープ`,
+    APPROACH: `ILS進入 — 145kt・降下率-700fpm / 滑走路まで ${Math.round(gs.runwayDist)}ft`,
+    LANDING: `着陸！ — スロットルアイドル、135kt以下でタッチダウン (現在 ${Math.round(gs.speed)}kt)`,
+    LANDED: 'ランディング完了！お疲れ様でした。',
+  };
+  document.getElementById('instr-text').textContent = instrs[gs.phase] || '';
+
+  document.getElementById('throttle-bar-fill').style.height = gs.throttle + '%';
+  document.getElementById('throttle-pct').textContent = Math.round(gs.throttle) + '%';
+
+  const flapLabels = ['UP','T/O','LND'];
+  const flapEl = document.getElementById('flap-val');
+  flapEl.textContent = flapLabels[gs.flaps];
+  flapEl.className = 'status-val ' + (gs.flaps > 0 ? 'warn' : 'ok');
+
+  const gearEl = document.getElementById('gear-val');
+  gearEl.textContent = gs.gear ? 'DOWN' : 'UP';
+  gearEl.className = 'status-val ' + (gs.gear ? 'warn' : 'ok');
+
+  document.getElementById('spd-num').textContent = Math.round(gs.speed) + 'kt';
+  document.getElementById('alt-num').textContent = Math.round(gs.altitude) + 'ft';
+
+  const tot = Math.round((gs.score.takeoff + gs.score.cruise + gs.score.landing) / 3);
+  document.getElementById('hdr-score').textContent = tot || 0;
+
+  const targets = {
+    TAKEOFF_ROLL:'VR: 150kt', AIRBORNE:'目標: 3000ft / 250kt',
+    CRUISE:'目標: 3000ft / 250kt', APPROACH:'目標: 145kt / -700fpm', LANDING:'Vref: 135kt',
+  };
+  document.getElementById('target-info').textContent = targets[gs.phase] || '';
+
+  drawRoundGauge('speedGauge', gs.speed, 0, 350,
+    (gs.phase==='APPROACH'||gs.phase==='LANDING') ? 145 : gs.phase==='CRUISE' ? 250 : null);
+  drawRoundGauge('altGauge', gs.altitude, 0, 5000,
+    (gs.phase==='AIRBORNE'||gs.phase==='CRUISE') ? 3000 : null);
+  drawRoundGauge('vsGauge', gs.vs, -2000, 2000,
+    gs.phase==='APPROACH' ? -700 : gs.phase==='AIRBORNE' ? 1200 : 0);
+  drawRoundGauge('pitchGauge', gs.pitch, -15, 35,
+    gs.phase==='AIRBORNE' ? 12 : gs.phase==='APPROACH' ? 3 : null);
+}
+
+// ══════════════════════════════════════════════
+//  MAIN LOOP
+// ══════════════════════════════════════════════
+let lastTime = null;
+function loop(ts) {
+  if (!lastTime) lastTime = ts;
+  const dt = Math.min((ts - lastTime) / 1000, 0.05);
+  lastTime = ts;
+  physics(dt);
+  drawScene();
+  updateUI();
+  if (gs.popupTimer > 0) { gs.popupTimer -= dt * 60; if (gs.popupTimer <= 0) hidePopup(); }
+  requestAnimationFrame(loop);
+}
+
+// Audio unlock (required by browser autoplay policy)
+document.getElementById('audio-unlock').addEventListener('click', () => {
+  initAudio();
+  updateEngineAudio(0, 0);
+  document.getElementById('audio-unlock').style.display = 'none';
+  gs.popupTimer = 999;
+  requestAnimationFrame(loop);
+}, { once: true });
+</script>
+</body>
+</html>
