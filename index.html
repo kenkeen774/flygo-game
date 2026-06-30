@@ -490,6 +490,9 @@ function physics(dt) {
     playBeep(528, 0.3);
   }
 
+  updatePerspClouds(dt);
+  gs.groundOffset = ((gs.groundOffset || 0) + gs.speed * dt * 0.5) % 120;
+
   if (gs.phase === 'CRUISE') {
     gs.cruiseTimer += dt;
     gs.cruiseDeviation += (Math.abs(gs.altitude-3000)/3000 + Math.abs(gs.speed-250)/250) * dt;
@@ -561,7 +564,7 @@ function retryGame() {
     phase:'READY', speed:0, altitude:0, pitch:0, throttle:0,
     flaps:0, gear:true, vs:0, rollDist:0, runwayDist:8000,
     time:0, cruiseTimer:0, score:{takeoff:0,cruise:0,landing:0},
-    popupTimer:0, cloudOffset:0, markOffset:0,
+    popupTimer:0, cloudOffset:0, markOffset:0, groundOffset:0,
     cruiseDeviation:0, cruiseSamples:0, approachActive:false,
     turbulence:0, turbTimer:0,
   });
@@ -801,6 +804,61 @@ function drawVolumCloud(cx, cy, rBase, layers, col, alpha) {
   }
 }
 
+// ─── PERSPECTIVE CLOUD SYSTEM (前進感) ──────────────────
+const NUM_PC = 14;
+const perspClouds = [];
+
+function newPC(scattered) {
+  const ang = Math.random() * Math.PI * 2;
+  const dist = 15 + Math.random() * 60;
+  return {
+    ox: Math.cos(ang) * dist,
+    oy: Math.sin(ang) * dist * 0.35,
+    scale: scattered ? 0.08 + Math.random() * 1.2 : 0.08 + Math.random() * 0.12,
+    r: 35 + Math.random() * 55,
+    layers: 4 + Math.floor(Math.random() * 3),
+    bright: 0.72 + Math.random() * 0.18,
+  };
+}
+
+function initPerspClouds() {
+  perspClouds.length = 0;
+  for (let i = 0; i < NUM_PC; i++) perspClouds.push(newPC(true));
+}
+initPerspClouds();
+
+function updatePerspClouds(dt) {
+  const p = gs.phase;
+  if (p !== 'AIRBORNE' && p !== 'CRUISE' && p !== 'APPROACH') return;
+  const grow = gs.speed * dt * 0.0028;
+  const VPX = W / 2, VPY = H * 0.38;
+  for (let i = 0; i < perspClouds.length; i++) {
+    const c = perspClouds[i];
+    c.scale += c.scale * grow * 2.8;
+    const cx2 = VPX + c.ox * c.scale;
+    const cy2 = VPY + c.oy * c.scale;
+    const cr  = c.r  * c.scale;
+    if (cx2 + cr < -80 || cx2 - cr > W + 80 ||
+        cy2 - cr > H * 0.62 || c.scale > 5.0) {
+      perspClouds[i] = newPC(false);
+    }
+  }
+}
+
+function drawPerspClouds() {
+  const VPX = W / 2, VPY = H * 0.38;
+  // Sort back-to-front by scale
+  const sorted = [...perspClouds].sort((a, b) => a.scale - b.scale);
+  for (const c of sorted) {
+    const cx2 = VPX + c.ox * c.scale;
+    const cy2 = VPY + c.oy * c.scale;
+    const cr  = c.r  * c.scale;
+    if (cy2 + cr * 0.3 > H * 0.62) continue; // don't draw below horizon
+    const alpha = Math.min(0.92, c.scale * 0.4 + 0.12) * c.bright;
+    drawVolumCloud(cx2, cy2, cr, c.layers, '255,255,255', alpha);
+  }
+}
+
 // ─── CRUISE SCENE (DAYTIME) ───────────────────────────
 const cloudDefs = [
   {bx:60,  y: H*0.08,  r:70, layers:6, col:'255,255,255'},
@@ -854,44 +912,43 @@ function drawCruiseScene() {
   }
   ctx.lineTo(W, H * 0.63); ctx.closePath(); ctx.fill();
 
-  // Farmland grid lines (perspective toward horizon)
+  // Farmland grid lines — 手前に流れてくる前進スクロール
   const horizonY = H * 0.62;
   const groundBot = H - 38;
-  // Horizontal field lines (perspective)
-  for (let i = 1; i <= 10; i++) {
-    const t = Math.pow(i / 10, 1.5);
+  const vpX = W / 2;
+  const gOff = gs.groundOffset || 0;
+
+  // 横方向の農地区画線（消失点から手前にスクロール）
+  const numHLines = 14;
+  for (let i = 0; i < numHLines; i++) {
+    // tOffset で行全体を手前方向にずらす（gOffが増えると手前に流れる）
+    const tRaw = ((i / numHLines) + gOff / 120) % 1;
+    const t = Math.pow(tRaw, 1.8); // 奥は密集、手前は広がる
+    if (t < 0.01) continue;
     const ly2 = horizonY + (groundBot - horizonY) * t;
-    ctx.strokeStyle = `rgba(80,120,60,${0.15 + t * 0.2})`;
-    ctx.lineWidth = 0.5 + t;
+    ctx.strokeStyle = `rgba(70,110,55,${0.12 + t * 0.25})`;
+    ctx.lineWidth = 0.5 + t * 1.5;
     ctx.beginPath(); ctx.moveTo(0, ly2); ctx.lineTo(W, ly2); ctx.stroke();
   }
-  // Vertical field dividers (converging to VP)
-  const vpX = W / 2;
-  for (let i = -6; i <= 6; i++) {
+  // 縦方向の農地区画線（消失点に収束）
+  for (let i = -7; i <= 7; i++) {
     if (i === 0) continue;
-    const baseX = vpX + i * 75;
-    ctx.strokeStyle = `rgba(90,130,65,0.18)`;
+    const baseX = vpX + i * 70;
+    ctx.strokeStyle = 'rgba(85,125,60,0.15)';
     ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.moveTo(vpX + i * 4, horizonY);
+    ctx.moveTo(vpX + i * 3, horizonY);
     ctx.lineTo(baseX, groundBot);
     ctx.stroke();
   }
-  // River/road thin lines
-  ctx.strokeStyle = 'rgba(100,160,200,0.3)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(vpX + 20, horizonY + 5); ctx.lineTo(vpX + 160, groundBot); ctx.stroke();
-  ctx.strokeStyle = 'rgba(180,160,120,0.25)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(vpX - 10, horizonY + 3); ctx.lineTo(vpX - 220, groundBot); ctx.stroke();
+  // 川・道路
+  ctx.strokeStyle = 'rgba(100,160,200,0.28)'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(vpX+18, horizonY+4); ctx.lineTo(vpX+155, groundBot); ctx.stroke();
+  ctx.strokeStyle = 'rgba(180,160,120,0.22)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(vpX-12, horizonY+3); ctx.lineTo(vpX-215, groundBot); ctx.stroke();
 
-  // Volumetric clouds (daytime white)
-  for (const c of cloudDefs) {
-    const cx2 = ((c.bx + gs.cloudOffset) % (W + 300) + W + 300) % (W + 300) - 150;
-    drawVolumCloud(cx2, c.y, c.r, c.layers, c.col, 0.85);
-  }
+  // パース雲（消失点から手前に飛んでくる）
+  drawPerspClouds();
 }
 
 // ─── APPROACH SCENE (DAYTIME) ─────────────────────────
@@ -1125,6 +1182,20 @@ function drawHUD() {
     }
   }
 
+  // キーヒントのマッピング
+  const keyHintMap = {
+    'SPEED UP ▲':        '→ [A] キーを長押し',
+    'REDUCE SPEED ▼':   '→ [Z] キーを長押し',
+    'CLIMB ▲':           '→ [↑] キーを押して機首を上げる',
+    'DESCEND ▼':         '→ [↓] キーを押して機首を下げる',
+    'REDUCE DESCENT ▲': '→ [↑] キーで降下率を緩める',
+    'FULL THROTTLE ▲':  '→ [A] キーを長押しでスロットル最大へ',
+    'VR! ROTATE ▲':     '→ [SPACE] キーで機首を引き上げる！',
+    'PERFECT ✓':         '',
+    'ON TARGET ✓':       '',
+  };
+  const keyHint = keyHintMap[fbText] || '';
+
   if (fbText) {
     ctx.save();
     ctx.font = 'bold 20px Orbitron,monospace';
@@ -1132,8 +1203,19 @@ function drawHUD() {
     ctx.fillStyle = fbColor;
     ctx.shadowColor = fbColor;
     ctx.shadowBlur = 12;
-    ctx.fillText(fbText, W / 2, H * 0.82);
+    ctx.fillText(fbText, W / 2, H * 0.80);
     ctx.shadowBlur = 0;
+    if (keyHint) {
+      ctx.font = 'bold 13px Share Tech Mono,monospace';
+      ctx.fillStyle = 'rgba(255,240,100,0.88)';
+      // キーを角丸背景で強調
+      const kw = ctx.measureText(keyHint).width + 20;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      roundRect(ctx, W/2 - kw/2, H * 0.81, kw, 20, 4);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,240,100,0.92)';
+      ctx.fillText(keyHint, W / 2, H * 0.824);
+    }
     ctx.restore();
   }
 }
